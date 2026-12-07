@@ -7,10 +7,32 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           mkdir -p third_party
-          git clone --depth 1 https://github.com/jmpews/Dobby third_party/dobby
           git clone --depth 1 --branch v1.91.5 https://github.com/ocornut/imgui third_party/imgui
           curl -fL -o third_party/dr_mp3.h https://raw.githubusercontent.com/mackron/dr_libs/master/dr_mp3.h
           curl -fL -o third_party/stb_vorbis.c https://raw.githubusercontent.com/nothings/stb/master/stb_vorbis.c
+          curl -fL -o third_party/And64InlineHook.cpp https://raw.githubusercontent.com/Rprop/And64InlineHook/master/And64InlineHook.cpp
+          curl -fL -o third_party/And64InlineHook.hpp https://raw.githubusercontent.com/Rprop/And64InlineHook/master/And64InlineHook.hpp
+          cat > third_party/dobby.h << 'EOT'
+          #pragma once
+          #include "And64InlineHook.hpp"
+          typedef void (*dobby_dummy_func_t)();
+          static inline int DobbyHook(void* a, dobby_dummy_func_t r, dobby_dummy_func_t* o) { A64HookFunction(a, (void*)r, (void**)o); return 0; }
+          EOT
+          cat > CMakeLists.txt << 'EOT'
+          cmake_minimum_required(VERSION 3.18)
+          project(frlsound C CXX)
+          set(CMAKE_CXX_STANDARD 17)
+          set(IMGUI third_party/imgui)
+          add_library(frlsound SHARED
+              frlsound.cpp
+              third_party/And64InlineHook.cpp
+              third_party/stb_vorbis.c
+              ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
+              ${IMGUI}/backends/imgui_impl_opengl3.cpp)
+          target_include_directories(frlsound PRIVATE third_party ${IMGUI} ${IMGUI}/backends)
+          target_compile_definitions(frlsound PRIVATE IMGUI_IMPL_OPENGL_ES3 IMGUI_DISABLE_DEMO_WINDOWS)
+          target_link_libraries(frlsound log dl EGL GLESv3)
+          EOT
       - run: |
           cmake -B build -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release
           cmake --build build
